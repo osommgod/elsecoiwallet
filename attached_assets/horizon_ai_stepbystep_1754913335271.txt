@@ -1,0 +1,185 @@
+ELSECOIN WALLET — UPDATE + BACKEND INTEGRATION (STEP-BY-STEP)
+
+IMPORTANT: DO NOT CHANGE OR EDIT ANY OTHER PARTS OF THE PROJECT except the pages and behaviors explicitly listed below. Use existing frontend assets/styles and preserve all other UI components.
+
+OBJECTIVE
+1. Update the existing React (Vite) frontend with new features/UX as specified.
+2. Integrate a production-ready backend (NestJS or Django) with PostgreSQL and WebSocket support.
+3. Deliver a single exportable ZIP with frontend + backend, ready to deploy on a VPS. The OWNER will only edit .env values and run install/build/start commands on the VPS.
+
+DELIVERABLES
+A. Full project folder (frontend + backend) in a single zip.
+B. .env.example with all required keys.
+C. Database migration scripts and seed data for testing (dummy data).
+D. README.md with deployment instructions, API base URL, and test steps.
+E. Admin credentials for testing (temporary dummy credentials).
+F. Acceptance checklist (see bottom).
+
+WORK FLOW (Step-by-step instructions)
+STEP 0 — GENERAL RULES
+0.1 Preserve all existing UI and code not listed here. Only modify the pages/components called out.
+0.2 Use dummy data during development to demo features, but integrate real backend endpoints in final deliverable.
+0.3 Add feature flags or comments in code for any behavior that was changed so owner can find patches.
+
+STEP 1 — FRONTEND CHANGES (React + Vite)
+1.1 Loans Section (frontend behavior & UI)
+    1.1.1 Enforce client-side checks that request server validation before allowing repayment or auto-deduction.
+    1.1.2 When a user views a loan due for repayment, request latest conversion rate (server) and verify the wallet has sufficient ElseCoin equivalent.
+    1.1.3 For manual repayments show a confirmation popup: (Amount in INR, Equivalent ElseCoin, Wallet balance, Confirm/Cancel).
+    1.1.4 Display interest rate = 7% p.a. Clearly show total repayment amount including interest (no EMI).
+
+1.2 Lend Section
+    1.2.1 Add repayment term selection: radio or select with options [3 months, 6 months, (12 months locked until eligible)].
+    1.2.2 Restriction logic: For first and second loans permit only 3 or 6 month options. After 2 successful repaid loans, enable 12 month option.
+    1.2.3 On submission send loan application to backend queue and show pending status in UI.
+
+1.3 P2P Section
+    1.3.1 Add a final confirmation popup before sending: show recipient address (ElseCoin wallet), amount, fees (5%), net transferred amount, and Terms checkbox.
+    1.3.2 Only after user accepts Terms and confirms, call backend to execute and record transaction with fee.
+
+1.4 Profile — KYC & Manage Accounts
+    1.4.1 Replace "Upload Document" with "Update KYC" button. On click open modal with inputs: Full Name, PAN, Aadhaar, Address. Submit sends to backend and sets status to "pending".
+    1.4.2 Manage Accounts: Add "Add Account" button. On click open modal with type selector [Bank, USDT, UPI]. Show conditional fields:
+        - Bank: Bank Name, Account Number, IFSC
+        - USDT: Network Type (TRC20, BEP20...), Wallet Address, Exchange Name (optional)
+        - UPI: UPI ID
+    1.4.3 Save to backend and reflect list in profile (edit/delete functionality).
+
+1.5 Settings — Change Password
+    1.5.1 Implement change password modal: old password, new password, confirm new. Submit to backend with validation and toast result.
+
+1.6 Deposit Section — Deposit Verify
+    1.6.1 Add "Deposit Verify" button. Modal with fields: Deposit Amount, Crypto TX ID, Upload Screenshot (optional).
+    1.6.2 Submit creates a transaction with status = pending. Show toast "Submitted for verification".
+
+1.7 Withdraw Section
+    1.7.1 Add withdraw page/form: Amount + Select linked account (USDT / Bank / UPI). Show list of user's stored accounts fetched from backend.
+    1.7.2 On submit show confirmation modal: display fees (10% platform + 10% brokerage = 20%), net amount. Buttons: Cancel / Confirm Withdrawal.
+    1.7.3 On confirm call backend withdraw endpoint and create pending transaction record.
+
+1.8 History / Transactions
+    1.8.1 Ensure transaction list shows statuses: Pending / Approved / Rejected / Default.
+    1.8.2 Add filters: allDeposit / Withdraw / P2P / Loan / Coupon.
+
+1.9 Auth — Forgot Password
+    1.9.1 Add "Forgot Password" popup that collects email. On submit call backend endpoint to reset password. Backend will generate a secure random password and email to user.
+
+1.10 UI / Mobile Fixes
+    1.10.1 Fix sidebar stuck issue on mobile: ensure sidebar closes on navigation and has visible close button on all mobile widths (min 320px). Prevent overflow/scroll locking bugs.
+    1.10.2 Ensure all modals are mobile-optimized and not clipped by viewport.
+    1.10.3 Add live demo chart placeholder in sidebar for ElseCoin price (will fetch real price from backend).
+
+STEP 2 — BACKEND CHANGES (NestJS or Django)
+2.1 Project setup
+    2.1.1 Provide a complete backend project with structured routes and controllers/services for: auth, users, transactions, loans, coupons, kyc, p2p, accounts.
+    2.1.2 Provide .env.example with all required env keys (see ENV KEYS section).
+
+2.2 Database (PostgreSQL)
+    2.2.1 Provide migration files to create tables: users, accounts, transactions, loans, coupons, kyc_submissions, audit_logs.
+    2.2.2 Seed scripts with sample users, admin, sample loans, transactions.
+
+2.3 Core APIs (required)
+    2.3.1 Auth: /api/v1/auth/login, /register, /forgot-password, /refresh, /logout
+    2.3.2 Users: /api/v1/users/me, /api/v1/users/:id (admin)
+    2.3.3 Accounts: GET/POST/PUT/DELETE /api/v1/accounts
+    2.3.4 Transactions: POST /api/v1/transactions/deposit-verify, POST /transactions/withdraw, GET /transactions?filter=
+    2.3.5 Loans: POST /api/v1/loans/apply, GET /api/v1/loans/queue (admin), POST /api/v1/loans/:id/approve, /:id/reject, POST /api/v1/loans/:id/repay
+    2.3.6 P2P: POST /api/v1/p2p/send, GET /api/v1/p2p/history
+    2.3.7 Coupons: POST /api/v1/coupons/generate, GET /api/v1/coupons, POST /api/v1/coupons/redeem
+    2.3.8 KYC: POST /api/v1/kyc/submit, GET /api/v1/kyc/pending (admin), POST /api/v1/kyc/:id/approve|reject
+
+2.4 Business Logic Enforcement (server authoritative)
+    2.4.1 Loan repayment: Before confirming repayment (auto or manual) always verify equivalent ElseCoin amount using official conversion logic on server.
+    2.4.2 Lend term rules: server must enforce 3/6 month restrictions for first two loans and unlock 12 months after 2 successful repayments.
+    2.4.3 Fees: Withdrawals (20% total), P2P transfers (5%) must be calculated server-side.
+    2.4.4 Interest calculation: 7% p.a. simple interest for maturity period. Repayment required in full at maturity.
+
+2.5 Security
+    2.5.1 JWT auth with HttpOnly cookie for access and refresh tokens.
+    2.5.2 HMAC signature for critical responses and transaction receipts. Frontend must validate signature; if mismatch reload/log out.
+    2.5.3 Rate limiting, IP whitelisting for admin endpoints, CORS config for frontend domain only.
+    2.5.4 Passwords hashed with bcrypt or argon2.
+    2.5.5 CSRF protection for state-changing requests if using cookies.
+    2.5.6 One-time transaction tokens for withdraw/p2p confirmation (expire in minutes).
+    2.5.7 Audit logs for admin actions (approve/reject loan, coupon generation, kyc review).
+    2.5.8 Input validation with strict schemas (e.g., class-validator/Joi).
+
+STEP 3 — ADMIN PANEL UPDATES
+3.1 Coupons
+    3.1.1 UI to generate coupon codes with type selector: single-use or multi-use and value (ElseCoin amount).
+    3.1.2 Save coupon in DB with metadata: created_by, type, uses_left, expires_at.
+    3.1.3 Copy button next to coupon to copy to clipboard.
+3.2 Manage Loans
+    3.2.1 Admin queue: show loans in FIFO order. Approve/Reject buttons update status and move queue.
+    3.2.2 Approving creates active loan record and triggers wallet adjustment (credit INR to user account in ledger).
+3.3 KYC Approval
+    3.3.1 Show pending KYC submissions with uploaded data. Approve/Reject updates user.KYC status.
+3.4 Transactions - Details Popup
+    3.4.1 Add "Details" button to transactions list. Open popup showing full deposit/withdraw form data and uploaded screenshot.
+
+STEP 4 — TESTING & ACCEPTANCE CRITERIA
+4.1 Mobile UX
+    4.1.1 Sidebar closes correctly; no stuck or overflow issues on width 320px, 375px, 412px, 768px.
+4.2 Deposit Flow
+    4.2.1 Submitting Deposit Verify creates transaction with pending status visible in user history and admin queue.
+4.3 Withdraw Flow
+    4.3.1 Withdraw confirmation modal shows accurate fees and net amount. Confirm creates pending withdraw transaction.
+4.4 Loan Flow
+    4.4.1 Loan application enters admin queue. Admin approval moves it to active loans.
+    4.4.2 Repayment checks ElseCoin balance server-side and auto-deducts if enough balance (or present manual repay popup).
+    4.4.3 Overdue loan moves to default and collateral marked detained.
+4.5 P2P Flow
+    4.5.1 Confirmation modal works and fee deducted server-side. Transaction recorded.
+4.6 KYC & Admin Flows
+    4.6.1 KYC submissions show in admin pending list; approve/reject updates user status.
+4.7 Security
+    4.7.1 JWT & HttpOnly cookies in place. HMAC validation works for critical endpoints.
+    4.7.2 Rate limiting and admin IP whitelisting enforced.
+
+STEP 5 — DEPLOYMENT PACKAGE & README
+5.1 Deliverables in ZIP:
+    - frontend/ (React Vite source)
+    - backend/ (NestJS or Django source)
+    - migrations/ and seeds/
+    - .env.example (list all keys)
+    - README.md (deployment steps, env variables description, API docs summary, migration commands)
+    - scripts/start.sh (example: npm install && npm run build && pm2 start ecosystem.config.js)
+5.2 README must include:
+    - Steps to run locally and on VPS
+    - NGINX sample config & SSL (Let’s Encrypt) snippet
+    - DB migration and seed commands
+    - How to change .env values and build/start commands
+
+ENV KEYS (example .env.example)
+# App
+PORT=3000
+FRONTEND_URL=https://your.site.com
+JWT_SECRET=replace_me
+JWT_REFRESH_SECRET=replace_me
+HMAC_SECRET=replace_me
+# Database
+DB_HOST=localhost
+DB_PORT=5432
+DB_USER=elsecoin_user
+DB_PASS=replace_me
+DB_NAME=elsecoin_db
+# Email/SMS
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USER=replace_me
+SMTP_PASS=replace_me
+# Redis (optional)
+REDIS_URL=redis://localhost:6379
+# Websocket
+WS_URL=wss://your.site.com/socket
+
+FINAL NOTES & INSTRUCTIONS
+- Only modify the specified pages and backend. Do not edit unrelated code or assets.
+- Make backend authoritative: every critical decision (loan approvals, fee calculation, balance checks) must be validated & executed on the server.
+- Provide clear code comments where business logic is implemented (loan rules, fees, repayment logic).
+- Provide a short demo user + admin credentials and sample data to verify flows.
+- Must include migration & seed scripts to recreate DB schema and seed data for testing.
+
+ACCEPTANCE: Once delivered, the owner will:
+- Upload the ZIP on VPS, update .env, run install/build/start steps
+- Test the flows in mobile and desktop and report any issues for one round of fixes
